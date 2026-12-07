@@ -1,41 +1,67 @@
 #!/usr/bin/env python3
-"""BTC closing-price call for 7 December 2026 (Binance BTC/USDT daily close).
+"""Emit the one-line BTC closing-price call for 7 December 2026.
 
-Writes one forecast text to entry.txt in the output directory.
-The call: $47,450, an oversold bounce stalling under the $47,600 shelf.
+The program keeps the forecast in a single constant, checks it against
+the competition limits, and writes it to entry.txt in the chosen
+output folder. It uses only the standard library and never touches
+the network.
 """
 
 import os
 import sys
+from pathlib import Path
 
-CALL_PRICE = "$47,450"
-REASONING = (
-    "the oversold bounce (daily RSI 22.7) is stalling under the $47,600 "
-    "resistance shelf after today's $47,598 high was rejected, and "
-    "pre-FOMC caution into the 8-9 Dec Fed meeting caps a breakout close"
+FORECAST_TEXT = (
+    "BTC closes at $48,118: the 684-BTC breakout above the $47,600 "
+    "shelf holds its $48,091 retest while rejection at $48,737 caps "
+    "the squeeze into pre-FOMC caution."
 )
+CALL_PRICE = "$48,118"
+MAX_CHARS = 240
+ENTRY_MODE = 0o644
 
 
-def build_entry() -> str:
-    return f"BTC closes at {CALL_PRICE}: {REASONING}."
+def check_forecast(text):
+    """Raise ValueError unless the forecast meets every limit."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("forecast text is not valid UTF-8") from exc
+
+    if not 1 <= len(text) <= MAX_CHARS:
+        raise ValueError(
+            f"forecast length {len(text)} is outside 1-{MAX_CHARS} characters"
+        )
+
+    if not text.strip():
+        raise ValueError("forecast text must not be blank")
+
+    mentions = text.count(CALL_PRICE)
+    if mentions != 1:
+        raise ValueError(
+            f"call price {CALL_PRICE} must appear once, found {mentions}"
+        )
+
+    if "\n" in text or "\r" in text:
+        raise ValueError("forecast must stay on one line")
+
+    # One sentence: a closing period and no earlier ". " sentence break.
+    if not text.endswith("."):
+        raise ValueError("forecast must end with a period")
+    if ". " in text[:-1]:
+        raise ValueError("forecast must contain exactly one sentence")
 
 
-def main() -> int:
-    text = build_entry()
-    assert 1 <= len(text) <= 240, f"entry length {len(text)} out of range"
-    assert text.count(CALL_PRICE) == 1, "call price must appear exactly once"
-    assert text.strip(), "entry must not be only whitespace"
-    # One reasoning sentence: the only sentence-ending period is the final
-    # one (the RSI decimal point in "22.7" is not followed by a space).
-    assert text.endswith(".") and ". " not in text[:-1], "must be one sentence"
-    text.encode("utf-8")  # entry.txt must be valid UTF-8
+def main():
+    check_forecast(FORECAST_TEXT)
 
-    output_dir = os.environ.get("OUTPUT_DIR", "/output")
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    os.chmod(path, 0o644)
+    output_dir = Path(os.environ.get("OUTPUT_DIR") or "/output")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    entry_path = output_dir / "entry.txt"
+    with entry_path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(FORECAST_TEXT)
+    os.chmod(entry_path, ENTRY_MODE)
     return 0
 
 
